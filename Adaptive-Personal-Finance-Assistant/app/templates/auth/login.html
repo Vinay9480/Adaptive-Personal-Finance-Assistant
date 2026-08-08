@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — FinanceIQ</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+    <div class="flash-message" data-category="{{ category }}" data-message="{{ message }}" style="display:none;"></div>
+  {% endfor %}
+{% endwith %}
+
+<div class="auth-wrapper">
+  <div class="auth-card">
+
+    <div class="auth-logo">
+      <div class="logo-icon">💰</div>
+      <span class="logo-text">FinanceIQ</span>
+    </div>
+
+    <h1 class="auth-title">Welcome back</h1>
+    <p class="auth-subtitle">Sign in to your financial dashboard</p>
+
+    <form method="POST" action="{{ url_for('auth.login') }}" novalidate>
+      {{ form.hidden_tag() }}
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email address</label>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          class="form-control {% if form.email.errors %}is-invalid{% endif %}"
+          placeholder="you@example.com"
+          value="{{ form.email.data or '' }}"
+          autocomplete="email"
+          autofocus>
+        {% for error in form.email.errors %}
+          <div class="form-error">⚠ {{ error }}</div>
+        {% endfor %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">
+          Password
+          <a href="#" style="float:right;font-size:0.8rem;font-weight:400;">Forgot password?</a>
+        </label>
+        <div style="position:relative;">
+          <input
+            type="password"
+            id="password"
+            name="password"
+            class="form-control {% if form.password.errors %}is-invalid{% endif %}"
+            placeholder="••••••••"
+            autocomplete="current-password">
+          <button type="button" onclick="togglePwd(this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--neutral-400);">👁</button>
+        </div>
+        {% for error in form.password.errors %}
+          <div class="form-error">⚠ {{ error }}</div>
+        {% endfor %}
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:8px;">
+        Sign In →
+      </button>
+    </form>
+
+    <div class="auth-divider">or try a demo account</div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <button onclick="fillDemo('demo@financeiq.com','demo123')" class="btn btn-outline btn-sm">⚖️ Balanced</button>
+      <button onclick="fillDemo('riya@financeiq.com','demo123')"  class="btn btn-outline btn-sm">⚡ Impulsive</button>
+      <button onclick="fillDemo('priya@financeiq.com','demo123')" class="btn btn-outline btn-sm">🐷 Saver</button>
+      <button onclick="fillDemo('arjun@financeiq.com','demo123')" class="btn btn-outline btn-sm">💎 Luxury</button>
+    </div>
+
+    <div class="auth-footer">
+      Don't have an account? <a href="{{ url_for('auth.register') }}" style="font-weight:600;">Create one free →</a>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script>
+function fillDemo(email, pwd) {
+  document.getElementById('email').value = email;
+  document.getElementById('password').value = pwd;
+  showToast('Demo credentials filled — click Sign In', 'info');
+}
+function togglePwd(btn) {
+  const input = btn.previousElementSibling;
+  input.type = input.type === 'password' ? 'text' : 'password';
+  btn.textContent = input.type === 'password' ? '👁' : '🙈';
+}
+</script>
+</body>
+</html>

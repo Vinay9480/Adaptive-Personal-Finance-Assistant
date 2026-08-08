@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}SMS History{% endblock %}
+{% block page_title %}📋 SMS Import History{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+  <div>
+    <h1>📋 Import History</h1>
+    <p>Last {{ logs|length }} SMS messages processed.</p>
+  </div>
+  <a href="{{ url_for('sms.index') }}" class="btn btn-primary">+ Import More SMS</a>
+</div>
+
+{% if logs %}
+<div class="card">
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Parsed At</th>
+          <th>Bank</th>
+          <th>Merchant</th>
+          <th>Category</th>
+          <th>Date</th>
+          <th style="text-align:right;">Amount</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td style="font-size:0.8rem;color:var(--neutral-400);">{{ log.parsed_at | dateformat }}</td>
+          <td><span class="badge badge-neutral" style="font-size:0.72rem;">{{ log.bank_detected or '?' }}</span></td>
+          <td style="font-weight:600;">{{ log.parsed_merchant or '—' }}</td>
+          <td>
+            {% if log.parsed_category %}
+              <span class="badge badge-primary">{{ log.parsed_category }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td style="font-size:0.83rem;">{{ log.parsed_date | dateformat if log.parsed_date else '—' }}</td>
+          <td style="text-align:right;font-weight:700;color:var(--danger);">
+            {% if log.parsed_amount %}₹{{ '{:,.0f}'.format(log.parsed_amount) }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if log.parse_status == 'success' %}
+              <span class="badge badge-success">✓ Imported</span>
+            {% elif log.parse_status == 'skipped_income' %}
+              <span class="badge badge-warning">💰 Income</span>
+            {% elif log.parse_status == 'skipped_otp' %}
+              <span class="badge badge-neutral">🔒 OTP</span>
+            {% else %}
+              <span class="badge badge-danger">❌ Failed</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <div class="empty-icon">📱</div>
+    <h3>No SMS imports yet</h3>
+    <p>Import your first bank SMS to see the history here.</p>
+    <a href="{{ url_for('sms.index') }}" class="btn btn-primary">Import SMS</a>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block page_title %}📄 Reports{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+  <div><h1>📄 Monthly Reports</h1><p>Download your PDF financial summaries.</p></div>
+  <a href="{{ url_for('reports.generate_current') }}" class="btn btn-primary">⬇ Download This Month</a>
+</div>
+
+<!-- Generate any month -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header"><span class="card-title">Generate Report</span></div>
+  <div style="display:flex;gap:12px;align-items:flex-end;">
+    <div>
+      <label class="form-label">Month</label>
+      <select id="repMonth" class="form-control" style="width:120px;">
+        {% for m in range(1,13) %}
+          <option value="{{ m }}" {{ 'selected' if m == today.month }}>
+            {{ ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1] }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label">Year</label>
+      <select id="repYear" class="form-control" style="width:100px;">
+        {% for y in range(today.year, 2023, -1) %}
+          <option value="{{ y }}">{{ y }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button onclick="downloadReport()" class="btn btn-primary">📥 Generate PDF</button>
+  </div>
+</div>
+
+<!-- Past reports -->
+{% if reports %}
+<div class="card">
+  <div class="card-header"><span class="card-title">Past Reports</span></div>
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead><tr><th>Period</th><th>Income</th><th>Expenses</th><th>Savings</th><th>Rate</th><th></th></tr></thead>
+      <tbody>
+        {% for r in reports %}
+        <tr>
+          <td style="font-weight:600;">{{ ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][r.month] }} {{ r.year }}</td>
+          <td>{{ r.total_income | inr }}</td>
+          <td style="color:var(--danger);">{{ r.total_expense | inr }}</td>
+          <td style="color:var(--success);">{{ r.savings | inr }}</td>
+          <td><span class="badge {{ 'badge-success' if r.savings_rate >= 20 else 'badge-warning' }}">{{ r.savings_rate }}%</span></td>
+          <td><a href="{{ url_for('reports.generate', month=r.month, year=r.year) }}" class="btn btn-ghost btn-sm">📥 PDF</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="empty-state">
+  <div class="empty-icon">📄</div>
+  <h3>No reports yet</h3>
+  <p>Generate your first monthly report above.</p>
+</div></div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function downloadReport() {
+  const m = document.getElementById('repMonth').value;
+  const y = document.getElementById('repYear').value;
+  window.location.href = `/reports/generate/${m}/${y}`;
+}
+</script>
+{% endblock %}

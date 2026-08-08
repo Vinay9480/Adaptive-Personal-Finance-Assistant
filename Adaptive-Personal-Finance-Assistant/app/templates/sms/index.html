@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}SMS Import{% endblock %}
+{% block page_title %}📱 SMS Import{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+  <div>
+    <h1>📱 SMS Invoice Parser</h1>
+    <p>Paste your bank SMS messages — we'll extract transactions automatically.</p>
+  </div>
+  <a href="{{ url_for('sms.history') }}" class="btn btn-ghost btn-sm">📋 Import History</a>
+</div>
+
+<!-- Stats row -->
+{% if stats.total > 0 %}
+<div style="display:flex;gap:12px;margin-bottom:20px;">
+  <div class="card" style="padding:14px 20px;flex:1;text-align:center;">
+    <div style="font-size:1.4rem;font-weight:700;color:var(--primary);">{{ stats.total }}</div>
+    <div style="font-size:0.78rem;color:var(--neutral-400);">SMS Parsed</div>
+  </div>
+  <div class="card" style="padding:14px 20px;flex:1;text-align:center;">
+    <div style="font-size:1.4rem;font-weight:700;color:var(--success);">{{ stats.success }}</div>
+    <div style="font-size:0.78rem;color:var(--neutral-400);">Successfully Imported</div>
+  </div>
+  <div class="card" style="padding:14px 20px;flex:1;text-align:center;">
+    <div style="font-size:1.4rem;font-weight:700;color:var(--warning);">
+      {% if stats.total %}{{ ((stats.success / stats.total) * 100) | round(0) | int }}%{% else %}—{% endif %}
+    </div>
+    <div style="font-size:0.78rem;color:var(--neutral-400);">Parse Rate</div>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-2" style="gap:20px;align-items:start;">
+
+  <!-- Left: Import form -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">📋 Paste SMS Messages</span>
+      <span class="badge badge-neutral">Separate by blank line</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('sms.parse') }}">
+      {{ form.hidden_tag() }}
+
+      <div class="form-group">
+        <textarea name="sms_text" id="smsInput" class="form-control"
+          rows="10" placeholder="Paste your bank SMS messages here…
+
+Example:
+SBI A/c XX1234 debited by Rs.850 on 15-Jun-26 at ZOMATO. Avl Bal Rs.12,450
+
+Your HDFC Bank Card ending 5678 has been used for Rs.2,500.00 at AMAZON on 15-06-26."></textarea>
+        {% for e in form.sms_text.errors %}
+          <div class="form-error">⚠ {{ e }}</div>
+        {% endfor %}
+      </div>
+
+      <div style="display:flex;gap:10px;">
+        <button type="submit" class="btn btn-primary">🔍 Parse & Preview</button>
+        <button type="button" onclick="loadExample()" class="btn btn-outline btn-sm">Load Example</button>
+        <button type="button" onclick="document.getElementById('smsInput').value=''" class="btn btn-ghost btn-sm">Clear</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Right: Algorithm info + supported banks -->
+  <div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">🧠 Algorithm</span>
+      </div>
+      <div style="font-size:0.875rem;color:var(--neutral-700);line-height:1.8;">
+        <div style="margin-bottom:8px;">
+          <span style="font-weight:600;">Rule-Based Regex Pattern Matching</span>
+        </div>
+        <div style="display:grid;gap:6px;">
+          <div>🏦 <strong>Step 1</strong> — Identify bank from sender</div>
+          <div>💸 <strong>Step 2</strong> — Extract amount (₹/Rs/INR patterns)</div>
+          <div>🔄 <strong>Step 3</strong> — Detect debit vs credit</div>
+          <div>🏪 <strong>Step 4</strong> — Extract merchant name</div>
+          <div>📅 <strong>Step 5</strong> — Parse transaction date</div>
+          <div>🤖 <strong>Step 6</strong> — NLP auto-classify category</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">🏦 Supported Banks</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        {% for bank in ['SBI','HDFC','ICICI','Axis','Kotak','PNB','Canara','IndusInd','Yes Bank','IDFC','Federal','Paytm','PhonePe','GPay'] %}
+          <span class="badge badge-neutral">{{ bank }}</span>
+        {% endfor %}
+        <span class="badge badge-primary">+ Generic UPI</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Live single SMS preview -->
+<div class="card" style="margin-top:20px;">
+  <div class="card-header">
+    <span class="card-title">⚡ Live Single SMS Preview</span>
+    <span style="font-size:0.78rem;color:var(--neutral-400);">Test the parser on one message instantly</span>
+  </div>
+  <div style="display:flex;gap:10px;align-items:flex-start;">
+    <textarea id="liveSmsInput" class="form-control" rows="3"
+      placeholder="Type or paste a single SMS here…" style="flex:1;"></textarea>
+    <button class="btn btn-outline" onclick="livePreview()">Parse →</button>
+  </div>
+  <div id="liveResult" style="margin-top:12px;display:none;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;font-size:0.85rem;">
+      <div><span style="color:var(--neutral-400);">Bank</span><br><strong id="lr_bank">—</strong></div>
+      <div><span style="color:var(--neutral-400);">Amount</span><br><strong id="lr_amount" style="color:var(--danger);">—</strong></div>
+      <div><span style="color:var(--neutral-400);">Merchant</span><br><strong id="lr_merchant">—</strong></div>
+      <div><span style="color:var(--neutral-400);">Date</span><br><strong id="lr_date">—</strong></div>
+      <div><span style="color:var(--neutral-400);">Category</span><br><strong id="lr_cat">—</strong></div>
+      <div><span style="color:var(--neutral-400);">Status</span><br><span id="lr_status">—</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const EXAMPLES = [
+`SBI A/c XX1234 debited by Rs.850 on 15-Jun-26 at ZOMATO. Avl Bal Rs.12,450
+
+Your HDFC Bank Card ending 5678 has been used for Rs.2,500.00 at AMAZON on 15-06-26. Available Balance: Rs.45,230.00
+
+ICICI Bank: INR 350.00 debited from A/c XX9012 on 16/06/26. Info: OLA CAB. Avl Bal: INR 8,920.50
+
+Alert: INR 1,299 spent on Netflix via Axis Bank Card XX3456 on 17-Jun-26.
+
+Your Kotak Bank a/c XX7890 is debited by Rs.180.00 on 18-Jun-26 towards Rapido. Available balance Rs.6,340.
+
+SBI A/c XX1234 credited by Rs.75,000 on 19-Jun-26. Avl Bal Rs.87,450. (Salary)`];
+
+function loadExample() {
+  document.getElementById('smsInput').value = EXAMPLES[0];
+  showToast('Example SMS loaded — click Parse & Preview', 'info');
+}
+
+async function livePreview() {
+  const sms = document.getElementById('liveSmsInput').value.trim();
+  if (!sms) { showToast('Enter an SMS first', 'warning'); return; }
+
+  try {
+    const resp = await fetch('{{ url_for("sms.parse_single") }}', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sms}),
+    });
+    const d = await resp.json();
+
+    document.getElementById('lr_bank').textContent     = d.bank || '—';
+    document.getElementById('lr_amount').textContent   = d.amount ? '₹' + d.amount.toLocaleString('en-IN') : '—';
+    document.getElementById('lr_merchant').textContent = d.merchant || '—';
+    document.getElementById('lr_date').textContent     = d.txn_date || '—';
+    document.getElementById('lr_cat').textContent      = d.category || '—';
+
+    const statusEl = document.getElementById('lr_status');
+    statusEl.textContent = d.status;
+    statusEl.className   = 'badge ' + (
+      d.status === 'success' ? 'badge-success' :
+      d.status.startsWith('skipped') ? 'badge-warning' : 'badge-danger'
+    );
+
+    document.getElementById('liveResult').style.display = 'block';
+  } catch(e) {
+    showToast('Parse failed: ' + e.message, 'danger');
+  }
+}
+
+// Auto-preview on Ctrl+Enter in live box
+document.getElementById('liveSmsInput').addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') livePreview();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Budget{% endblock %}
+{% block page_title %}💰 Budget Management{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+  <div><h1>💰 Budget Management</h1><p>Set monthly limits for {{ month }}/{{ year }}.</p></div>
+  <button onclick="loadSuggestions()" class="btn btn-outline">🤖 AI Suggest</button>
+</div>
+
+{% if total_budgeted > 0 %}
+<div class="grid-2" style="gap:16px;margin-bottom:20px;">
+  <div class="card" style="text-align:center;padding:20px;">
+    <div style="font-size:1.8rem;font-weight:700;color:var(--primary);">{{ total_budgeted | inr }}</div>
+    <div style="font-size:0.78rem;color:var(--neutral-400);">Total Budgeted</div>
+  </div>
+  <div class="card" style="text-align:center;padding:20px;">
+    <div style="font-size:1.8rem;font-weight:700;color:var(--danger);">{{ total_spent | inr }}</div>
+    <div style="font-size:0.78rem;color:var(--neutral-400);">Total Spent</div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <form method="POST" action="{{ url_for('budget.save') }}">
+    <div style="display:grid;gap:0;">
+      {% for cat in categories %}
+      {% set b = budgets.get(cat.id) %}
+      <div style="display:grid;grid-template-columns:200px 1fr 160px;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--neutral-100);">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:1.1rem;">{{ cat.icon }}</span>
+          <div>
+            <div style="font-weight:600;font-size:0.875rem;" class="cat-name">{{ cat.name }}</div>
+            <div style="font-size:0.7rem;color:var(--neutral-400);">{{ '✅ Essential' if cat.is_essential else '🎯 Optional' }}</div>
+          </div>
+        </div>
+        <div style="position:relative;">
+          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--neutral-400);">₹</span>
+          <input type="number" name="budget_{{ cat.id }}" id="budget_{{ cat.id }}"
+            class="form-control" style="padding-left:24px;" placeholder="0" min="0" step="100"
+            value="{{ b.budgeted_amount | round(0) | int if b else '' }}">
+        </div>
+        <div>
+          {% if b and b.budgeted_amount > 0 %}
+            <div style="font-size:0.75rem;color:{{ 'var(--danger)' if b.over_budget else 'var(--neutral-600)' }};margin-bottom:3px;">
+              {{ b.spent_amount | inr }} / {{ b.budgeted_amount | inr }} ({{ b.utilization_pct }}%)
+            </div>
+            <div class="progress" style="height:5px;">
+              <div class="progress-bar {{ 'danger' if b.over_budget else ('warning' if b.utilization_pct > 80 else '') }}"
+                data-width="{{ [b.utilization_pct, 100]|min }}" style="width:0%;background:{{ cat.color }};"></div>
+            </div>
+          {% else %}
+            <span style="font-size:0.75rem;color:var(--neutral-400);">Not set</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div style="display:flex;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--neutral-100);">
+      <button type="submit" class="btn btn-primary btn-lg">💾 Save Budgets</button>
+      <a href="{{ url_for('dashboard.index') }}" class="btn btn-ghost btn-lg">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+setTimeout(() => {
+  document.querySelectorAll('[data-width]').forEach(el => el.style.width = el.dataset.width + '%');
+}, 100);
+
+async function loadSuggestions() {
+  try {
+    const resp = await fetch('{{ url_for("budget.suggest") }}');
+    const d    = await resp.json();
+    document.querySelectorAll('[class="cat-name"]').forEach(label => {
+      const cat   = label.textContent.trim();
+      const val   = d.suggestions[cat];
+      const row   = label.closest('[style*="grid-template-columns"]');
+      const input = row?.querySelector('input[type=number]');
+      if (input && val && !input.value) {
+        input.value = Math.round(val);
+        input.style.borderColor = 'var(--primary)';
+      }
+    });
+    showToast('AI budgets loaded for ' + d.personality + ' profile', 'success');
+  } catch(e) { showToast('Failed to load suggestions', 'danger'); }
+}
+</script>
+{% endblock %}

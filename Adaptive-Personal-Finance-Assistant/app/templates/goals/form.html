@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}🎯 {{ title }}{% endblock %}
+
+{% block content %}
+<div style="max-width:520px;margin:0 auto;">
+  <div class="card">
+    <div class="card-header"><span class="card-title">{{ title }}</span></div>
+    <form method="POST" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="form-group">
+        <label class="form-label">Goal Name</label>
+        <input type="text" name="goal_name" class="form-control" placeholder="e.g. Emergency Fund, New Laptop…" value="{{ form.goal_name.data or '' }}" autofocus>
+        {% for e in form.goal_name.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Target Amount (₹)</label>
+          <input type="number" name="target_amount" class="form-control" placeholder="100000" min="1" value="{{ form.target_amount.data or '' }}">
+          {% for e in form.target_amount.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+        </div>
+        <div class="form-group">
+          <label class="form-label">Already Saved (₹)</label>
+          <input type="number" name="saved_amount" class="form-control" placeholder="0" min="0" value="{{ form.saved_amount.data or '0' }}">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Monthly Target (₹)</label>
+          <input type="number" name="monthly_target" class="form-control" placeholder="5000" min="0" value="{{ form.monthly_target.data or '' }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Target Date</label>
+          <input type="date" name="deadline" class="form-control" value="{{ form.deadline.data.isoformat() if form.deadline.data else '' }}">
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:8px;">
+        <button type="submit" class="btn btn-primary btn-lg">Save Goal</button>
+        <a href="{{ url_for('goals.index') }}" class="btn btn-ghost btn-lg">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
