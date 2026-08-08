@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Setup Profile — FinanceIQ</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+</head>
+<body>
+
+<div class="auth-wrapper">
+  <div class="auth-card" style="max-width:480px;">
+
+    <div class="auth-logo">
+      <div class="logo-icon">💰</div>
+      <span class="logo-text">FinanceIQ</span>
+    </div>
+
+    <!-- Step indicator -->
+    <div class="step-indicator">
+      {% for i in range(1, total + 1) %}
+        <div class="step-dot {% if i < step %}done{% elif i == step %}active{% endif %}"></div>
+      {% endfor %}
+    </div>
+
+    {% if step == 1 %}
+      <h1 class="auth-title">Tell us about yourself</h1>
+      <p class="auth-subtitle">Step {{ step }} of {{ total }} — Personal details</p>
+    {% elif step == 2 %}
+      <h1 class="auth-title">Almost there!</h1>
+      <p class="auth-subtitle">Step {{ step }} of {{ total }} — Location & Income</p>
+    {% endif %}
+
+    <form method="POST" novalidate>
+      {{ form.hidden_tag() }}
+
+      {% if step == 1 %}
+        <div class="form-group">
+          <label class="form-label">Your Age</label>
+          <input type="number" name="age" class="form-control {% if form.age.errors %}is-invalid{% endif %}"
+            placeholder="22" value="{{ form.age.data or '' }}" min="16" max="100" autofocus>
+          {% for e in form.age.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Occupation</label>
+          <input type="text" name="occupation" class="form-control {% if form.occupation.errors %}is-invalid{% endif %}"
+            placeholder="Software Engineer, Student, Doctor..." value="{{ form.occupation.data or '' }}">
+          {% for e in form.occupation.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+        </div>
+
+      {% elif step == 2 %}
+        <div class="form-group">
+          <label class="form-label">City</label>
+          <select name="city" class="form-control {% if form.city.errors %}is-invalid{% endif %}">
+            {% for value, label in form.city.choices %}
+              <option value="{{ value }}" {% if form.city.data == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% for e in form.city.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Monthly Income (₹)</label>
+          <div style="position:relative;">
+            <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--neutral-400);font-weight:600;">₹</span>
+            <input type="number" name="monthly_income" class="form-control {% if form.monthly_income.errors %}is-invalid{% endif %}"
+              placeholder="45000" style="padding-left:28px;" min="0" step="1000"
+              value="{{ form.monthly_income.data or '' }}" autofocus>
+          </div>
+          <div class="form-hint">This is used to calculate your savings rate and budget suggestions. You can change it anytime.</div>
+          {% for e in form.monthly_income.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+        </div>
+      {% endif %}
+
+      <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:8px;">
+        {% if step < total %}Continue →{% else %}Launch Dashboard 🚀{% endif %}
+      </button>
+    </form>
+
+  </div>
+</div>
+
+<div class="toast-container"></div>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

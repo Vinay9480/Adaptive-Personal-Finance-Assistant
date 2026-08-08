@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}My Spending Personality{% endblock %}
+{% block page_title %}🧠 Spending Personality{% endblock %}
+
+{% block extra_css %}
+<style>
+.personality-hero {
+  text-align:center; padding:32px 24px;
+  background:linear-gradient(135deg, var(--primary-light) 0%, var(--neutral-50) 100%);
+  border-radius:var(--radius-card); margin-bottom:20px;
+  border:1px solid var(--neutral-200);
+}
+.score-ring {
+  width:120px; height:120px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  flex-direction:column; margin:0 auto 16px;
+  position:relative;
+}
+.score-ring-bg { position:absolute; inset:0; border-radius:50%; }
+.score-value { font-size:2rem; font-weight:700; font-family:'Space Grotesk',sans-serif; line-height:1; }
+.score-label { font-size:0.7rem; color:var(--neutral-400); text-transform:uppercase; letter-spacing:0.05em; }
+.component-row { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+.component-label { width:130px; font-size:0.82rem; color:var(--neutral-700); flex-shrink:0; }
+.component-bar { flex:1; height:8px; background:var(--neutral-100); border-radius:4px; overflow:hidden; }
+.component-fill { height:100%; border-radius:4px; transition:width 0.9s ease; }
+.component-val { width:36px; text-align:right; font-size:0.78rem; font-weight:600; color:var(--neutral-600); }
+.personality-card {
+  border:2px solid var(--neutral-200); border-radius:var(--radius-card);
+  padding:16px; cursor:pointer; transition:var(--transition);
+}
+.personality-card.active { border-color:var(--primary); background:var(--primary-light); }
+.personality-card:hover  { border-color:var(--primary); }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set profile = data.profile %}
+{% set health  = data.health %}
+{% set meta    = profile.meta %}
+
+<!-- ── Personality Hero ──────────────────────────────────────── -->
+<div class="personality-hero">
+  <div style="font-size:3rem;margin-bottom:8px;">{{ meta.icon }}</div>
+  <h2 style="font-size:1.6rem;margin-bottom:4px;">You are a <span style="color:{{ meta.color }};">{{ profile.personality_type }} Spender</span></h2>
+  <p style="color:var(--neutral-600);max-width:480px;margin:0 auto 16px;">{{ meta.description }}</p>
+  <button onclick="refreshProfile()" class="btn btn-outline btn-sm" id="refreshBtn">🔄 Recompute Profile</button>
+</div>
+
+<!-- ── Row 1: Health Score + Radar Chart ────────────────────── -->
+<div class="grid-2" style="gap:20px;margin-bottom:20px;">
+
+  <!-- Health Score -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">❤️ Financial Health Score</span>
+      <span class="badge" style="background:{{ meta.color }}20;color:{{ meta.color }};">Grade: {{ health.grade }}</span>
+    </div>
+
+    <!-- Score ring -->
+    <div class="score-ring" style="border:8px solid {{ meta.color }}30;">
+      <div class="score-ring-bg" style="border:8px solid {{ meta.color }};clip-path:inset(0 0 {{ 100 - health.score }}% 0 round 60px);"></div>
+      <div class="score-value" style="color:{{ meta.color }};">{{ health.score | round(0) | int }}</div>
+      <div class="score-label">/ 100</div>
+    </div>
+
+    <p style="text-align:center;font-size:0.875rem;color:var(--neutral-600);margin-bottom:20px;">
+      💡 {{ health.tip }}
+    </p>
+
+    <!-- Component breakdown -->
+    {% set comp_meta = [
+      ("savings_rate",    "Savings Rate",    "#22C55E"),
+      ("expense_ratio",   "Expense Control", "#6C63FF"),
+      ("essential_ratio", "Essential Spend", "#3B82F6"),
+      ("budget_adherence","Budget Adherence","#F59E0B"),
+      ("txn_diversity",   "Spend Diversity", "#8B5CF6"),
+      ("no_anomalies",    "No Anomalies",    "#14B8A6"),
+    ] %}
+    {% for key, label, color in comp_meta %}
+    {% set val = health.components.get(key, 0) %}
+    <div class="component-row">
+      <div class="component-label">{{ label }}</div>
+      <div class="component-bar">
+        <div class="component-fill" data-width="{{ val }}" style="width:0%;background:{{ color }};"></div>
+      </div>
+      <div class="component-val">{{ val | round(0) | int }}%</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Radar Chart -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">🕸 Personality Radar</span>
+      <span class="badge badge-neutral">vs Ideal {{ profile.personality_type }}</span>
+    </div>
+    <div style="height:280px;position:relative;">
+      <canvas id="radarChart"></canvas>
+    </div>
+    <div style="display:flex;gap:16px;justify-content:center;margin-top:8px;">
+      <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;">
+        <span style="width:12px;height:3px;background:{{ meta.color }};display:inline-block;border-radius:2px;"></span> Your profile
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;">
+        <span style="width:12px;height:3px;background:#94A3B8;display:inline-block;border-radius:2px;border:1px dashed #94A3B8;"></span> Ideal {{ profile.personality_type }}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Row 2: All Personality Types ─────────────────────────── -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <span class="card-title">📊 Spending Personality Types</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;">
+    {% for pt, info in data.all_personalities.items() %}
+    <div class="personality-card {{ 'active' if info.is_current else '' }}">
+      <div style="font-size:1.6rem;margin-bottom:6px;">{{ info.icon }}</div>
+      <div style="font-weight:600;color:{{ info.color }};margin-bottom:4px;">{{ pt }}</div>
+      <div style="font-size:0.78rem;color:var(--neutral-600);">{{ info.description[:80] }}…</div>
+      {% if info.is_current %}
+        <div style="margin-top:8px;"><span class="badge badge-primary">✓ Your Type</span></div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ── Row 3: Secondary Scores ───────────────────────────────── -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <span class="card-title">📈 Personality Dimension Scores</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;text-align:center;">
+    {% for label, val, color, icon in [
+      ("Savings",    profile.savings_score,    "#22C55E", "🐷"),
+      ("Discipline", profile.discipline_score, "#6C63FF", "⚖️"),
+      ("Risk",       profile.risk_score,       "#EF4444", "🎲"),
+      ("Luxury",     profile.luxury_score,     "#F59E0B", "💎"),
+      ("Impulse",    profile.impulse_score,    "#EC4899", "⚡"),
+    ] %}
+    <div>
+      <div style="font-size:1.5rem;margin-bottom:6px;">{{ icon }}</div>
+      <div style="font-size:1.4rem;font-weight:700;font-family:'Space Grotesk',sans-serif;color:{{ color }};">
+        {{ val | round(0) | int }}
+      </div>
+      <div style="font-size:0.75rem;color:var(--neutral-400);">{{ label }}</div>
+      <div class="progress" style="margin-top:6px;">
+        <div class="progress-bar" data-width="{{ val }}" style="width:0%;background:{{ color }};"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ── Row 4: Raw Metrics ────────────────────────────────────── -->
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">📋 This Month's Raw Metrics</span>
+    <span style="font-size:0.78rem;color:var(--neutral-400);">Used to compute your score</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;">
+    {% set raw = health.raw %}
+    {% for label, val, unit, target, good_direction in [
+      ("Savings Rate",   raw.savings_rate,  "%",  "≥ 20%",  "high"),
+      ("Expense Ratio",  raw.expense_ratio, "%",  "≤ 70%",  "low"),
+      ("Essential Spend",raw.ess_ratio,     "%",  "≥ 60%",  "high"),
+      ("Budget Adherence",raw.bud_pct,      "%",  "= 100%", "high"),
+      ("Spend Diversity",raw.diversity,     "%",  "≥ 70%",  "high"),
+      ("Anomalies",      raw.anomalies,     "txns","= 0",   "low"),
+    ] %}
+    <div style="padding:12px;background:var(--neutral-50);border-radius:8px;">
+      <div style="font-size:0.75rem;color:var(--neutral-400);margin-bottom:4px;">{{ label }}</div>
+      <div style="font-size:1.3rem;font-weight:700;font-family:'Space Grotesk',sans-serif;">
+        {{ val }}{{ unit }}
+      </div>
+      <div style="font-size:0.72rem;color:var(--neutral-400);">Target: {{ target }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const CD   = {{ chart_json | safe }};
+const meta = { color: "{{ meta_color }}" };
+
+// Radar chart
+const radarCtx = document.getElementById('radarChart');
+if (radarCtx) {
+  new Chart(radarCtx, {
+    type: 'radar',
+    data: {
+      labels: CD.radar.labels,
+      datasets: [
+        {
+          label:           'Your Profile',
+          data:            CD.radar.values,
+          borderColor:     meta.color,
+          backgroundColor: meta.color + '22',
+          borderWidth:     2.5,
+          pointBackgroundColor: meta.color,
+          pointRadius:     4,
+        },
+        {
+          label:           'Ideal',
+          data:            CD.radar.ideal,
+          borderColor:     '#94A3B8',
+          backgroundColor: 'rgba(148,163,184,0.08)',
+          borderWidth:     1.5,
+          borderDash:      [5, 4],
+          pointRadius:     3,
+          pointBackgroundColor: '#94A3B8',
+        },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        r: {
+          min: 0, max: 100,
+          ticks: { stepSize: 25, font: { size: 10 } },
+          grid:  { color: 'rgba(0,0,0,0.06)' },
+          pointLabels: { font: { size: 11, weight: '600' } },
+        }
+      }
+    }
+  });
+}
+
+// Animate bars
+setTimeout(() => {
+  document.querySelectorAll('[data-width]').forEach(el => {
+    el.style.width = el.dataset.width + '%';
+  });
+}, 150);
+
+// Refresh profile
+async function refreshProfile() {
+  const btn = document.getElementById('refreshBtn');
+  btn.textContent = '⏳ Computing…';
+  btn.disabled = true;
+  try {
+    const resp = await fetch('{{ url_for("behavior.refresh") }}', { method: 'POST' });
+    const d    = await resp.json();
+    showToast(`Profile updated: ${d.personality} (Health: ${d.health_score}/100)`, 'success');
+    setTimeout(() => location.reload(), 1200);
+  } catch(e) {
+    showToast('Refresh failed', 'danger');
+    btn.textContent = '🔄 Recompute Profile';
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}AI Advisor{% endblock %}
+{% block page_title %}🤖 AI Advisor{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+  <div>
+    <h1>🤖 AI Budget Advisor</h1>
+    <p>Personalised recommendations based on your spending personality.</p>
+  </div>
+  <button onclick="refreshRecs()" class="btn btn-primary" id="refreshBtn">🔄 Refresh</button>
+</div>
+
+<!-- Potential savings banner -->
+{% if data.total_saving > 0 %}
+<div style="background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:white;border-radius:var(--radius-card);padding:20px 24px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;">
+  <div>
+    <div style="font-size:0.85rem;opacity:0.8;margin-bottom:4px;">Potential monthly savings identified</div>
+    <div style="font-size:2rem;font-weight:700;font-family:'Space Grotesk',sans-serif;">{{ data.total_saving | inr }}</div>
+  </div>
+  <div style="font-size:3rem;opacity:0.6;">💡</div>
+</div>
+{% endif %}
+
+<!-- Priority tabs -->
+<div style="display:flex;gap:8px;margin-bottom:16px;">
+  <button onclick="filterRecs('all')"    class="btn btn-primary  btn-sm" id="tab_all">All ({{ data.recommendations|length }})</button>
+  <button onclick="filterRecs('high')"   class="btn btn-ghost btn-sm" id="tab_high">🔴 High ({{ data.high_priority|length }})</button>
+  <button onclick="filterRecs('medium')" class="btn btn-ghost btn-sm" id="tab_medium">🟡 Medium ({{ data.medium_priority|length }})</button>
+  <button onclick="filterRecs('low')"    class="btn btn-ghost btn-sm" id="tab_low">🟢 Low ({{ data.low_priority|length }})</button>
+</div>
+
+<!-- Recommendation cards -->
+<div id="recList">
+{% for rec in data.recommendations %}
+<div class="card rec-card" data-priority="{{ rec.priority }}"
+     style="margin-bottom:12px;border-left:4px solid {{ 'var(--danger)' if rec.priority == 1 else ('var(--warning)' if rec.priority == 2 else 'var(--success)') }};
+     {{ 'opacity:0.6;' if rec.is_read else '' }}">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+    <div style="flex:1;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+        <span class="badge badge-{{ rec.priority_color }}">{{ rec.priority_label }} Priority</span>
+        <span class="badge badge-neutral">{{ rec.category }}</span>
+        {% if rec.is_read %}<span class="badge badge-neutral">✓ Read</span>{% endif %}
+      </div>
+      <p style="font-size:0.9rem;color:var(--neutral-700);margin:0 0 8px;">{{ rec.message }}</p>
+      {% if rec.potential_saving %}
+      <div style="font-size:0.82rem;color:var(--success);font-weight:600;">
+        💰 Potential saving: {{ rec.potential_saving | inr }}/month
+      </div>
+      {% endif %}
+    </div>
+    {% if not rec.is_read %}
+    <button onclick="markRead({{ rec.id }}, this)"
+      class="btn btn-ghost btn-sm" style="flex-shrink:0;" title="Mark as read">✓</button>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <div class="empty-icon">🎉</div>
+    <h3>No recommendations yet</h3>
+    <p>Add more transactions to get personalised suggestions.</p>
+  </div>
+</div>
+{% endfor %}
+</div>
+
+<!-- Recent anomalies inline -->
+{% if data.anomalies %}
+<div class="card" style="margin-top:20px;">
+  <div class="card-header">
+    <span class="card-title">⚠️ Recent Anomalies</span>
+    <a href="{{ url_for('anomaly.index') }}" class="btn btn-ghost btn-sm">View all →</a>
+  </div>
+  {% for log in data.anomalies[:5] %}
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--neutral-100);">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="badge badge-{{ log.risk_color }}">{{ log.risk_level }}</span>
+      <div>
+        <div style="font-weight:600;font-size:0.875rem;">{{ log.transaction.merchant if log.transaction else '—' }}</div>
+        <div style="font-size:0.75rem;color:var(--neutral-400);">{{ log.reason or '' }}</div>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-weight:700;color:var(--danger);">
+        {% if log.transaction %}{{ log.transaction.amount | inr }}{% endif %}
+      </div>
+      <div style="font-size:0.72rem;color:var(--neutral-400);">{{ log.flagged_at | dateformat }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function filterRecs(level) {
+  document.querySelectorAll('.rec-card').forEach(card => {
+    const p = parseInt(card.dataset.priority);
+    card.style.display = (
+      level === 'all' ? '' :
+      level === 'high'   && p === 1 ? '' :
+      level === 'medium' && p === 2 ? '' :
+      level === 'low'    && p === 3 ? '' : 'none'
+    );
+  });
+  ['all','high','medium','low'].forEach(t => {
+    const btn = document.getElementById('tab_' + t);
+    btn.className = t === level ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm';
+  });
+}
+
+async function markRead(id, btn) {
+  await fetch(`/advisor/mark-read/${id}`, { method: 'POST' });
+  btn.closest('.rec-card').style.opacity = '0.6';
+  btn.remove();
+  showToast('Marked as read', 'success');
+}
+
+async function refreshRecs() {
+  const btn = document.getElementById('refreshBtn');
+  btn.textContent = '⏳ Generating…';
+  btn.disabled = true;
+  try {
+    const resp = await fetch('{{ url_for("advisor.refresh") }}', { method: 'POST' });
+    const d    = await resp.json();
+    showToast(`${d.count} recommendations generated · ₹${d.total_saving.toLocaleString('en-IN')} potential savings`, 'success');
+    setTimeout(() => location.reload(), 1200);
+  } catch(e) {
+    showToast('Refresh failed', 'danger');
+  } finally {
+    btn.textContent = '🔄 Refresh';
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}

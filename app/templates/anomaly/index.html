@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Anomaly Detection{% endblock %}
+{% block page_title %}⚠️ Anomaly Detection{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
+  <div>
+    <h1>⚠️ Anomaly Detection</h1>
+    <p>Unusual transactions flagged by Isolation Forest.</p>
+  </div>
+  <button onclick="rescan()" class="btn btn-primary" id="scanBtn">🔍 Re-scan All</button>
+</div>
+
+<!-- Stats -->
+<div class="kpi-grid" style="margin-bottom:20px;">
+  <div class="kpi-card" style="border-top:3px solid var(--neutral-200);">
+    <div class="kpi-label">Transactions Scanned</div>
+    <div class="kpi-value" id="statTotal">{{ stats.total_scored }}</div>
+    <div class="kpi-meta">This month</div>
+  </div>
+  <div class="kpi-card danger">
+    <div class="kpi-label">Anomalies Flagged</div>
+    <div class="kpi-value" id="statFlagged" style="color:var(--danger);">{{ stats.total_flagged }}</div>
+    <div class="kpi-meta">{{ stats.high_risk }} high · {{ stats.medium_risk }} medium</div>
+  </div>
+  <div class="kpi-card savings">
+    <div class="kpi-label">Clean Transactions</div>
+    <div class="kpi-value" id="statClean" style="color:var(--success);">{{ stats.clean }}</div>
+    <div class="kpi-meta">Normal spending pattern</div>
+  </div>
+  <div class="kpi-card rate">
+    <div class="kpi-label">Algorithm</div>
+    <div class="kpi-value" style="font-size:1rem;">Isolation Forest</div>
+    <div class="kpi-meta">5% contamination · 200 estimators</div>
+  </div>
+</div>
+
+<!-- Flagged transactions -->
+{% if logs %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <span class="card-title">🚨 Flagged Transactions</span>
+    <span class="badge badge-danger">{{ logs | length }} logged</span>
+  </div>
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th><th>Merchant</th><th>Amount</th>
+          <th>Risk Score</th><th>Risk Level</th><th>Reason</th><th>Status</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td style="font-size:0.83rem;color:var(--neutral-600);">
+            {{ log.flagged_at | dateformat }}
+          </td>
+          <td style="font-weight:600;">
+            {{ log.transaction.merchant if log.transaction else '—' }}
+          </td>
+          <td style="color:var(--danger);font-weight:700;">
+            {% if log.transaction %}{{ log.transaction.amount | inr }}{% else %}—{% endif %}
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="progress" style="width:60px;">
+                <div class="progress-bar {{ 'danger' if log.risk_score > 0.75 else 'warning' }}"
+                  style="width:{{ (log.risk_score * 100) | round(0) | int }}%;"></div>
+              </div>
+              <span style="font-size:0.8rem;font-weight:600;">{{ (log.risk_score * 100) | round(0) | int }}%</span>
+            </div>
+          </td>
+          <td>
+            <span class="badge badge-{{ log.risk_color }}">{{ log.risk_level }}</span>
+          </td>
+          <td style="font-size:0.8rem;color:var(--neutral-600);max-width:200px;">
+            {{ log.reason or '—' }}
+          </td>
+          <td>
+            {% if log.is_reviewed %}
+              <span class="badge badge-success">✓ Reviewed</span>
+            {% else %}
+              <span class="badge badge-warning">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if not log.is_reviewed %}
+            <form method="POST" action="{{ url_for('anomaly.mark_reviewed', log_id=log.id) }}" style="display:inline;">
+              <button type="submit" class="btn btn-ghost btn-sm" title="Mark reviewed">✓</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <div class="empty-icon">✅</div>
+    <h3>No anomalies detected</h3>
+    <p>All your transactions look normal. Great financial discipline!</p>
+  </div>
+</div>
+{% endif %}
+
+<!-- How it works -->
+<div class="card">
+  <div class="card-header"><span class="card-title">🔬 How Isolation Forest Works</span></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;font-size:0.875rem;">
+    <div style="padding:12px;background:var(--neutral-50);border-radius:8px;">
+      <div style="font-size:1.2rem;margin-bottom:6px;">🌳</div>
+      <div style="font-weight:600;margin-bottom:4px;">Random Trees</div>
+      <div style="color:var(--neutral-600);">Builds 200 decision trees, each randomly partitioning feature space.</div>
+    </div>
+    <div style="padding:12px;background:var(--neutral-50);border-radius:8px;">
+      <div style="font-size:1.2rem;margin-bottom:6px;">📏</div>
+      <div style="font-weight:600;margin-bottom:4px;">Path Length</div>
+      <div style="color:var(--neutral-600);">Anomalies are isolated in fewer splits — they have shorter average path lengths.</div>
+    </div>
+    <div style="padding:12px;background:var(--neutral-50);border-radius:8px;">
+      <div style="font-size:1.2rem;margin-bottom:6px;">⚡</div>
+      <div style="font-weight:600;margin-bottom:4px;">7 Features</div>
+      <div style="color:var(--neutral-600);">Amount z-score, category ratio, large flag, day-of-week, day-of-month, weekend flag, category frequency.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function rescan() {
+  const btn = document.getElementById('scanBtn');
+  btn.textContent = '⏳ Scanning…';
+  btn.disabled = true;
+  try {
+    const resp = await fetch('{{ url_for("anomaly.scan") }}', { method: 'POST' });
+    const d    = await resp.json();
+    document.getElementById('statTotal').textContent   = d.total;
+    document.getElementById('statFlagged').textContent = d.flagged;
+    document.getElementById('statClean').textContent   = d.clean;
+    showToast(`Scan complete: ${d.flagged} anomalies in ${d.total} transactions`, d.flagged > 0 ? 'warning' : 'success');
+    setTimeout(() => location.reload(), 1500);
+  } catch(e) {
+    showToast('Scan failed', 'danger');
+  } finally {
+    btn.textContent = '🔍 Re-scan All';
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}

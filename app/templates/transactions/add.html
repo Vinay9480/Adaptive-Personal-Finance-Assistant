@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if txn else 'Add' }} Transaction{% endblock %}
+{% block page_title %}{{ 'Edit' if txn else 'Add' }} Transaction{% endblock %}
+
+{% block content %}
+<div style="max-width:640px;margin:0 auto;">
+  <div class="page-header">
+    <h1>{{ '✏️ Edit' if txn else '➕ Add' }} Transaction</h1>
+    <p>{{ 'Update the details below.' if txn else 'Fill in the details — we\'ll auto-classify the category for you.' }}</p>
+  </div>
+
+  <div class="card">
+    <form method="POST"
+          action="{{ url_for('transactions.edit_transaction', txn_id=txn.id) if txn else url_for('transactions.add_transaction') }}"
+          novalidate id="txnForm">
+      {{ form.hidden_tag() }}
+
+      <!-- Date + Amount -->
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Date</label>
+          <input type="date" name="date" class="form-control {% if form.date.errors %}is-invalid{% endif %}"
+            value="{{ form.date.data.isoformat() if form.date.data else '' }}" required>
+          {% for e in form.date.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+        </div>
+        <div class="form-group">
+          <label class="form-label">Amount (₹)</label>
+          <div style="position:relative;">
+            <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--neutral-400);font-weight:600;">₹</span>
+            <input type="number" name="amount" id="amountInput" step="0.01" min="0.01"
+              class="form-control {% if form.amount.errors %}is-invalid{% endif %}"
+              placeholder="450.00" style="padding-left:26px;"
+              value="{{ form.amount.data or '' }}" required>
+          </div>
+          {% for e in form.amount.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+        </div>
+      </div>
+
+      <!-- Merchant -->
+      <div class="form-group">
+        <label class="form-label">Merchant / Payee</label>
+        <input type="text" name="merchant" id="merchantInput"
+          class="form-control {% if form.merchant.errors %}is-invalid{% endif %}"
+          placeholder="e.g. Zomato, Amazon, Namma Metro…"
+          value="{{ form.merchant.data or '' }}" required autocomplete="off">
+        {% for e in form.merchant.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+      </div>
+
+      <!-- Description -->
+      <div class="form-group">
+        <label class="form-label">Description <span style="color:var(--neutral-400);font-weight:400;">(optional)</span></label>
+        <textarea name="description" id="descInput"
+          class="form-control" rows="2"
+          placeholder="e.g. Lunch with team, Monthly grocery run…">{{ form.description.data or '' }}</textarea>
+      </div>
+
+      <!-- Auto-classify button + result chip -->
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+        <button type="button" id="classifyBtn" class="btn btn-outline btn-sm" onclick="classifyNow()">
+          🤖 Auto-Classify
+        </button>
+        <span id="classifyResult" style="display:none;">
+          <span id="classifyChip" class="badge badge-primary"></span>
+          <span id="classifyConf" style="font-size:0.78rem;color:var(--neutral-400);margin-left:6px;"></span>
+        </span>
+        <span id="classifySpinner" style="display:none;font-size:0.82rem;color:var(--neutral-400);">⏳ Classifying…</span>
+      </div>
+
+      <!-- Category -->
+      <div class="form-group">
+        <label class="form-label">Category</label>
+        <select name="category_id" id="categorySelect"
+          class="form-control {% if form.category_id.errors %}is-invalid{% endif %}" required>
+          {% for value, label in form.category_id.choices %}
+            <option value="{{ value }}"
+              {% if form.category_id.data == value %}selected{% endif %}>
+              {{ label }}
+            </option>
+          {% endfor %}
+        </select>
+        {% for e in form.category_id.errors %}<div class="form-error">⚠ {{ e }}</div>{% endfor %}
+      </div>
+
+      <!-- Payment Mode -->
+      <div class="form-group">
+        <label class="form-label">Payment Mode</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="paymentModes">
+          {% for val, label in form.payment_mode.choices %}
+            <label style="cursor:pointer;">
+              <input type="radio" name="payment_mode" value="{{ val }}" style="display:none;"
+                {% if form.payment_mode.data == val or (not form.payment_mode.data and val == 'UPI') %}checked{% endif %}
+                onchange="updateModeUI()">
+              <span class="badge" id="mode_{{ val }}" style="padding:8px 14px;cursor:pointer;border:1.5px solid var(--neutral-200);">
+                {{ val }}
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Anomaly warning (shown when amount is very high) -->
+      <div id="anomalyWarning" style="display:none;"
+        class="alert alert-warning" style="margin-bottom:16px;">
+        ⚠️ <strong>High amount detected</strong> — This transaction may be flagged by the anomaly detector.
+      </div>
+
+      <!-- Actions -->
+      <div style="display:flex;gap:12px;margin-top:8px;">
+        <button type="submit" class="btn btn-primary btn-lg">
+          {{ '💾 Save Changes' if txn else '✅ Add Transaction' }}
+        </button>
+        <a href="{{ url_for('transactions.list_transactions') }}" class="btn btn-ghost btn-lg">Cancel</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Top-3 classification breakdown (shown after classify) -->
+  <div id="top3Card" class="card" style="margin-top:16px;display:none;">
+    <div class="card-header">
+      <span class="card-title">🧠 Classification Confidence</span>
+    </div>
+    <div id="top3List"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── Payment mode UI ──────────────────────────────────────────
+function updateModeUI() {
+  document.querySelectorAll('#paymentModes input[type=radio]').forEach(radio => {
+    const span = document.getElementById('mode_' + radio.value);
+    if (radio.checked) {
+      span.style.background    = 'var(--primary-light)';
+      span.style.color         = 'var(--primary)';
+      span.style.borderColor   = 'var(--primary)';
+    } else {
+      span.style.background    = '';
+      span.style.color         = '';
+      span.style.borderColor   = 'var(--neutral-200)';
+    }
+  });
+}
+updateModeUI();  // run on load
+
+// ── Amount anomaly warning ────────────────────────────────────
+document.getElementById('amountInput').addEventListener('input', function() {
+  const warning = document.getElementById('anomalyWarning');
+  warning.style.display = parseFloat(this.value) > 15000 ? 'flex' : 'none';
+});
+
+// ── Auto-classify AJAX ────────────────────────────────────────
+async function classifyNow() {
+  const merchant = document.getElementById('merchantInput').value.trim();
+  const desc     = document.getElementById('descInput').value.trim();
+
+  if (!merchant && !desc) {
+    showToast('Enter a merchant or description first.', 'warning');
+    return;
+  }
+
+  document.getElementById('classifySpinner').style.display = 'inline';
+  document.getElementById('classifyResult').style.display  = 'none';
+  document.getElementById('classifyBtn').disabled = true;
+
+  try {
+    const resp = await fetch('{{ url_for("transactions.classify_ajax") }}', {
+      method:  'POST',
+      headers: {'Content-Type': 'application/json'},
+      body:    JSON.stringify({ description: desc, merchant: merchant }),
+    });
+    const data = await resp.json();
+
+    // Update category select
+    if (data.category_id) {
+      document.getElementById('categorySelect').value = data.category_id;
+    }
+
+    // Show chip
+    document.getElementById('classifyChip').textContent =
+      (data.category_icon || '📦') + '  ' + data.category;
+    document.getElementById('classifyConf').textContent =
+      '(' + (data.confidence * 100).toFixed(0) + '% confident via ' + (data.source || 'ML') + ')';
+    document.getElementById('classifyResult').style.display = 'inline-flex';
+    document.getElementById('classifyResult').style.alignItems = 'center';
+
+    // Show top-3 breakdown
+    if (data.top3 && data.top3.length > 1) {
+      const list = document.getElementById('top3List');
+      list.innerHTML = data.top3.map(item => `
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--neutral-100);">
+          <span style="flex:1;font-size:0.875rem;font-weight:${item === data.top3[0] ? 600 : 400};">
+            ${item.category}
+          </span>
+          <div style="flex:2;">
+            <div class="progress" style="height:6px;">
+              <div class="progress-bar ${item === data.top3[0] ? '' : 'warning'}"
+                style="width:${(item.confidence * 100).toFixed(0)}%;"></div>
+            </div>
+          </div>
+          <span style="font-size:0.8rem;color:var(--neutral-600);min-width:40px;text-align:right;">
+            ${(item.confidence * 100).toFixed(0)}%
+          </span>
+        </div>
+      `).join('');
+      document.getElementById('top3Card').style.display = 'block';
+    }
+
+    showToast(`Classified as ${data.category}`, 'success');
+  } catch (err) {
+    showToast('Classification failed. Please select manually.', 'danger');
+  } finally {
+    document.getElementById('classifySpinner').style.display = 'none';
+    document.getElementById('classifyBtn').disabled = false;
+  }
+}
+
+// Auto-classify when merchant field loses focus (UX convenience)
+document.getElementById('merchantInput').addEventListener('blur', function() {
+  if (this.value.trim().length >= 3) classifyNow();
+});
+
+// Set today's date if empty
+const dateField = document.querySelector('input[name=date]');
+if (!dateField.value) {
+  dateField.value = new Date().toISOString().split('T')[0];
+}
+</script>
+{% endblock %}

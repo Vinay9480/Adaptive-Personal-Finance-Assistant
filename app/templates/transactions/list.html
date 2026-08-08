@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Transactions{% endblock %}
+{% block page_title %}Transactions{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;align-items:center;justify-content:space-between;">
+  <div>
+    <h1>💸 Transactions</h1>
+    <p>This month: <strong>{{ monthly_total | inr }}</strong></p>
+  </div>
+  <a href="{{ url_for('transactions.add_transaction') }}" class="btn btn-primary">+ Add Transaction</a>
+</div>
+
+<!-- Filters -->
+<div class="card" style="margin-bottom:20px;">
+  <form method="GET" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+    <div>
+      <label class="form-label" style="font-size:0.78rem;">Search</label>
+      <input type="text" name="q" class="form-control" placeholder="Merchant or description…" value="{{ filters.q }}" style="width:200px;">
+    </div>
+    <div>
+      <label class="form-label" style="font-size:0.78rem;">Category</label>
+      <select name="category" class="form-control" style="width:160px;">
+        <option value="">All categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if filters.cat_id == cat.id %}selected{% endif %}>
+            {{ cat.icon }} {{ cat.name }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label" style="font-size:0.78rem;">Month</label>
+      <select name="month" class="form-control" style="width:120px;">
+        <option value="">All months</option>
+        {% for m in range(1,13) %}
+          <option value="{{ m }}" {% if filters.month == m %}selected{% endif %}>
+            {{ ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1] }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label" style="font-size:0.78rem;">Sort</label>
+      <select name="sort" class="form-control" style="width:140px;">
+        <option value="date_desc"   {% if filters.sort=='date_desc'   %}selected{% endif %}>Date ↓</option>
+        <option value="date_asc"    {% if filters.sort=='date_asc'    %}selected{% endif %}>Date ↑</option>
+        <option value="amount_desc" {% if filters.sort=='amount_desc' %}selected{% endif %}>Amount ↓</option>
+        <option value="amount_asc"  {% if filters.sort=='amount_asc'  %}selected{% endif %}>Amount ↑</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    <a href="{{ url_for('transactions.list_transactions') }}" class="btn btn-ghost btn-sm">Clear</a>
+  </form>
+</div>
+
+<!-- Transaction Table -->
+<div class="card">
+  {% if transactions %}
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Merchant</th>
+          <th>Category</th>
+          <th>Payment</th>
+          <th>Source</th>
+          <th style="text-align:right;">Amount</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for txn in transactions %}
+        <tr>
+          <td style="color:var(--neutral-600);font-size:0.85rem;">{{ txn.date | dateformat }}</td>
+          <td>
+            <div style="font-weight:600;">{{ txn.merchant or '—' }}</div>
+            {% if txn.description and txn.description != txn.merchant %}
+              <div style="font-size:0.78rem;color:var(--neutral-400);">{{ txn.description[:50] }}</div>
+            {% endif %}
+          </td>
+          <td>
+            {% if txn.category %}
+              <span class="badge badge-primary">{{ txn.category.icon }} {{ txn.category.name }}</span>
+            {% else %}
+              <span class="badge badge-neutral">Uncategorized</span>
+            {% endif %}
+          </td>
+          <td><span style="font-size:0.82rem;color:var(--neutral-600);">{{ txn.payment_mode or '—' }}</span></td>
+          <td>
+            <span style="font-size:0.75rem;color:var(--neutral-400);text-transform:capitalize;">{{ txn.source }}</span>
+          </td>
+          <td style="text-align:right;font-weight:700;color:var(--danger);">
+            {{ txn.amount | inr }}
+          </td>
+          <td style="text-align:right;">
+            <a href="{{ url_for('transactions.edit_transaction', txn_id=txn.id) }}" class="btn btn-ghost btn-sm" title="Edit">✏️</a>
+            <form method="POST" action="{{ url_for('transactions.delete_transaction', txn_id=txn.id) }}" style="display:inline;">
+              {{ csrf_token() if csrf_token is defined else '' }}
+              <button type="submit" class="btn btn-ghost btn-sm" onclick="return confirm('Delete this transaction?')" title="Delete">🗑️</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if pagination.pages > 1 %}
+  <div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:16px;border-top:1px solid var(--neutral-100);">
+    {% if pagination.has_prev %}
+      <a href="{{ url_for('transactions.list_transactions', page=pagination.prev_num, **filters) }}" class="btn btn-ghost btn-sm">← Prev</a>
+    {% endif %}
+    <span style="font-size:0.85rem;color:var(--neutral-600);">
+      Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} transactions)
+    </span>
+    {% if pagination.has_next %}
+      <a href="{{ url_for('transactions.list_transactions', page=pagination.next_num, **filters) }}" class="btn btn-ghost btn-sm">Next →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">💸</div>
+    <h3>No transactions found</h3>
+    <p>{% if filters.q or filters.cat_id or filters.month %}No results for the current filters.{% else %}Start by adding your first expense.{% endif %}</p>
+    <a href="{{ url_for('transactions.add_transaction') }}" class="btn btn-primary">+ Add Transaction</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
